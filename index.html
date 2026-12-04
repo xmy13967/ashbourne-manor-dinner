@@ -5,6 +5,16 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="referrer" content="no-referrer">
 <title>阿什伯恩庄园 · 联机晚宴</title>
+<script>
+  (()=>{
+    const coarse=matchMedia('(pointer:coarse) and (hover:none)');
+    const mobile=/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent)||
+      (navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+    const update=()=>document.documentElement.classList.toggle('touch-ui',mobile||coarse.matches);
+    update();
+    coarse.addEventListener('change',update);
+  })();
+</script>
 <style>
   :root{--gold:#d8b76a;--ink:#1a1512;--wine:#5b1f27;--green:#1f3a30;--cream:#f4ead6;}
   *{box-sizing:border-box}
@@ -15,6 +25,7 @@
   .game-heading{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:5px}
   .game-heading h1{margin:0 auto}
   .game-heading button{font-size:13px;margin:0;padding:4px 10px;letter-spacing:0;white-space:nowrap}
+  .game-playing :is(.game-heading,#fullscreenMessage){display:none}
   #soundButton[aria-pressed="false"]{color:#c0a88e;border-color:#826040}
   :is(:fullscreen,.maximized-game) #wrap{max-width:clamp(520px,calc((100dvh - 155px)*1.5625 + 16px),1350px);width:100%}
   .maximized-game body{position:fixed;inset:0;overflow:auto;overscroll-behavior:contain}
@@ -46,6 +57,7 @@
   button{display:block;margin:12px auto 0;font:inherit;font-size:18px;letter-spacing:.3em;padding:9px 30px;
     background:#5b1f27;color:#f4ead6;border:2px solid #d8b76a;border-radius:4px;cursor:pointer}
   button:hover{background:#7a2a35}
+  #btnStart{background:#3a2416;font-size:15px;margin-top:8px}
   .hidden{display:none!important}
   #help{font-size:13px;color:#a8977a;text-align:center;margin-top:8px}
   .big{font-size:30px;text-align:center;color:#5b1f27;margin:6px 0}
@@ -91,8 +103,10 @@
   #roomPicker .room-row{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:5px 0}
   #openRooms{list-style:none;margin:0;padding:0}
   #roomStatus{color:#741e29;font-size:14px;margin:6px 0 0}
-  #roomAlert{width:min(350px,calc(100vw - 32px));max-width:none;padding:18px 22px;text-align:center}
-  #roomAlert::backdrop{background:#0f0c0acc}
+  #orientationGate{display:none}
+  .room-dialog{width:min(350px,calc(100vw - 32px));max-width:none;padding:18px 22px;text-align:center}
+  .room-dialog::backdrop{background:#0f0c0acc}
+  #inviteText{width:100%;font-size:16px;margin-top:8px;padding:8px}
   .room-toolbar button:first-of-type{margin-left:auto}
   .room-toolbar{margin-top:5px}
   @media(max-width:680px){
@@ -102,54 +116,96 @@
     #roomPicker input{width:10em}
   }
   .touch-control{display:none}
-  @media(pointer:coarse) and (hover:none){
-    .keyboard-instruction{display:none}
-    .mobile-instruction{display:list-item}
-    #help{display:none}
-    .game-playing .touch-control{display:grid;place-items:center;padding:4px 4px 16px;color:#e9ca86;text-align:center}
-    #joystick{width:min(88px,100%);aspect-ratio:1;position:relative;touch-action:none;user-select:none;
+  .touch-ui :is(.keyboard-instruction,#help){display:none}
+  .touch-ui .mobile-instruction{display:list-item}
+  .touch-ui body{overflow:hidden;overscroll-behavior:none}
+  .touch-ui #wrap{--play-width:100dvw;--play-height:100dvh;
+    --edge-top:env(safe-area-inset-top);--edge-right:env(safe-area-inset-right);--edge-bottom:env(safe-area-inset-bottom);--edge-left:env(safe-area-inset-left);
+    position:fixed;top:0;left:0;width:var(--play-width);height:var(--play-height);max-width:none;margin:0;overflow:auto;
+    padding:max(8px,var(--edge-top)) max(12px,var(--edge-right)) max(10px,var(--edge-bottom)) max(12px,var(--edge-left))}
+  .touch-ui .game-heading h1{font-size:clamp(14px,3.5vw,18px);letter-spacing:.11em}
+  .touch-ui .game-heading button{min-height:38px}
+  .touch-ui #roomPicker{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:14px;
+    margin:8px auto;padding:14px;width:100%;max-width:840px}
+  .touch-ui :is(#roomPickerTitle,#roomStatus,#roomPicker .room-section:last-of-type){grid-column:1/-1}
+  .touch-ui #roomPicker h2{font-size:21px}
+  .touch-ui :is(#roomPicker form,.lobby-modes){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+  .touch-ui #roomPicker form>button{grid-column:1/-1}
+  .touch-ui #roomPicker label{align-content:end}
+  .touch-ui :is(#roomPicker input,#nameIn){width:100%;min-width:0;padding:7px 9px;min-height:44px;font-size:16px}
+  .touch-ui :is(#roomPicker,#lobby,.lobby-modes) button{min-height:44px}
+  .touch-ui #roomPicker .room-section{margin-top:10px}
+  .touch-ui #openRooms .room-row>span{min-width:0;overflow-wrap:anywhere}
+  .touch-ui body:not(.game-playing) #roomView :is(canvas,#hud,#gameMessages){display:none}
+  .touch-ui body:not(.game-playing) #stage{border:0}
+  .touch-ui body:not(.game-playing) .overlay{position:static;overflow:visible;padding:8px 0;background:none;line-height:1.45}
+  .touch-ui body:not(.game-playing) #roomView .card{padding:16px;max-width:760px}
+  .touch-ui #startScreen .card{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);gap:8px 16px}
+  .touch-ui #startScreen .room-brief{grid-column:1;grid-row:1;align-self:center;font-size:14px}
+  .touch-ui #lobby{grid-column:2;grid-row:1/3;margin:0;padding:0 0 0 12px;border-top:0;border-left:1px solid #b79a5c}
+  .touch-ui #lobby .room-toolbar strong{flex:1 0 100%;overflow-wrap:anywhere}
+  .touch-ui #lobby .room-toolbar button{flex:1 0 auto}
+  .touch-ui #onlineLobbyName{margin-top:8px}
+  .touch-ui #nameIn{width:9em;max-width:100%;margin:4px 0}
+  .touch-ui .lobby-modes{grid-column:1;grid-row:2;align-self:start;margin:2px 0}
+  .touch-ui .lobby-modes :is(#btnEasy,#btnStart){margin:0;padding:6px 3px;font-size:14px;letter-spacing:0}
+  .lobby-guide summary{display:none}
+  .touch-ui .lobby-guide{grid-column:1/-1;font-size:14px}
+  .touch-ui .lobby-guide summary{display:list-item;width:fit-content;padding:8px 0;color:#5b1f27;cursor:pointer}
+  .touch-ui .game-playing .touch-control{display:grid;place-items:center;padding:4px 4px 16px;color:#e9ca86;text-align:center}
+  .touch-ui #joystick{width:min(88px,100%);aspect-ratio:1;position:relative;touch-action:none;user-select:none;
       border:2px solid #977b48;border-radius:50%;background:#302521;box-shadow:inset 0 0 0 8px #251b17}
-    #joystick[data-running="true"]{border-color:#f0c978}
-    #joystickKnob{position:absolute;width:40%;aspect-ratio:1;left:50%;top:50%;
+  .touch-ui #joystick[data-running="true"]{border-color:#f0c978}
+  .touch-ui #joystickKnob{position:absolute;width:40%;aspect-ratio:1;left:50%;top:50%;
       transform:translate(-50%,-50%) translate(var(--stick-x,0px),var(--stick-y,0px));
       border:1px solid #d8b76a;border-radius:50%;background:#6b4235;box-shadow:0 2px 6px #140a08;pointer-events:none}
-    #touchAction{width:min(78px,100%);aspect-ratio:1;border-radius:50%;margin:0;padding:0;letter-spacing:.08em;
+  .touch-ui #touchAction{width:min(78px,100%);aspect-ratio:1;border-radius:50%;margin:0;padding:0;letter-spacing:.08em;
       font-size:17px;touch-action:none;user-select:none;background:#5b1f27;box-shadow:inset 0 -5px #3f1720}
-    #touchAction:active{background:#8a3747;box-shadow:inset 0 -2px #491720;transform:scale(.95)}
-    body.game-playing{overflow:hidden;overscroll-behavior:none}
-    body.game-playing #wrap{--play-width:100dvw;--play-height:100dvh;
-      position:fixed;top:0;left:0;width:var(--play-width);height:var(--play-height);max-width:none;margin:0;
-      display:flex;flex-direction:column;overflow:hidden;
-      padding:max(4px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) max(4px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left))}
-    .game-playing .game-heading h1{font-size:15px}
-    .game-playing #roomView{flex:1;min-height:0;display:grid;
-      grid-template-columns:clamp(96px,calc(var(--play-width)*.15),132px) minmax(0,1fr) clamp(96px,calc(var(--play-width)*.15),132px);
-      grid-template-rows:auto auto auto minmax(0,1fr) auto auto;align-items:center}
-    .game-playing #hud,.game-playing #liveRanks,.game-playing #recovery,.game-playing #tableTalk,.game-playing #butler,.game-playing #help{grid-column:1/-1}
-    .game-playing #hud{grid-row:1}
-    .game-playing #liveRanks{grid-row:2}
-    .game-playing #recovery{grid-row:3}
-    .game-playing #tableTalk{grid-row:5}
-    .game-playing #butler{grid-row:6}
-    .game-playing #stage{grid-column:2;grid-row:4;min-height:0;align-self:stretch;container-type:size;
-      display:grid;place-items:center;background:#13100e}
-    .game-playing .touch-control{grid-row:4;align-self:end}
-    .game-playing #touchControl{grid-column:1}
-    .game-playing #actionControl{grid-column:3}
-    .game-playing canvas{width:min(100%,calc(max(112px,var(--play-height) - 155px)*1.5625));height:auto;touch-action:none}
-    @supports(width:1cqh){.game-playing canvas{width:min(100cqw,calc(100cqh*1.5625))}}
-    .game-playing #help{display:none}
-    .game-playing #hud,.game-playing #liveRanks,.game-playing #recovery,.game-playing #butler{font-size:12px;padding:4px 8px;min-height:0}
-    .game-playing .table-talk{min-height:31px;padding:3px 8px;font-size:12px}
-  }
-  @media(pointer:coarse) and (hover:none) and (orientation:portrait){
-    body.game-playing #wrap{--play-width:100dvh;--play-height:100dvw;
-      left:100dvw;transform-origin:top left;transform:rotate(90deg);
-      padding:max(4px,env(safe-area-inset-right)) max(12px,env(safe-area-inset-bottom)) max(4px,env(safe-area-inset-left)) max(12px,env(safe-area-inset-top))}
+  .touch-ui #touchAction:active{background:#8a3747;box-shadow:inset 0 -2px #491720;transform:scale(.95)}
+  .touch-ui .game-playing #wrap{display:grid;overflow:hidden;
+      grid-template-columns:clamp(96px,calc(var(--play-width)*.13),122px) minmax(0,1fr) clamp(96px,calc(var(--play-width)*.13),122px);
+      grid-template-rows:auto minmax(0,1fr) auto;align-items:center;
+      padding-top:max(4px,var(--edge-top));padding-bottom:max(4px,var(--edge-bottom))}
+  .touch-ui .game-playing #roomView{display:contents}
+  .touch-ui .game-playing #hud{grid-column:1/-1;grid-row:1;padding:4px 8px;gap:2px 8px;font-size:12px}
+  .touch-ui .game-playing :is(#liveRanks,#recovery){grid-row:2;align-self:start;min-width:0;
+      margin:6px 4px 0;padding:4px 5px;border:1px solid #6b5630;border-radius:5px;font-size:11px;line-height:1.25}
+  .touch-ui .game-playing #liveRanks{grid-column:1;display:grid;gap:4px}
+  .touch-ui .game-playing #liveRankList{display:grid;gap:3px;max-height:clamp(42px,calc(var(--play-height) - 210px),150px);overflow:auto}
+  .touch-ui .game-playing #liveRankList li{display:grid;grid-template-columns:auto minmax(0,1fr);padding:2px 3px;gap:2px 3px}
+  .touch-ui .game-playing #liveRankList .name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .touch-ui .game-playing #liveRankList .points{grid-column:2;margin-left:0}
+  .touch-ui .game-playing #recovery{grid-column:3}
+  .touch-ui .game-playing #stage{grid-column:2;grid-row:2;min-height:0;align-self:stretch;container-type:size;
+      display:grid;place-items:center;border:0}
+  .touch-ui .game-playing .touch-control{grid-row:2;align-self:end}
+  .touch-ui .game-playing #touchControl{grid-column:1}
+  .touch-ui .game-playing #actionControl{grid-column:3}
+  .touch-ui .game-playing canvas{width:min(100%,calc(max(112px,var(--play-height) - 72px)*var(--mobile-board-ratio)));
+      height:auto;aspect-ratio:var(--mobile-board-ratio);touch-action:none}
+  @supports(width:1cqh){.touch-ui .game-playing canvas{width:min(100cqw,calc(100cqh*var(--mobile-board-ratio)))}}
+  .touch-ui .game-playing #gameMessages{grid-column:1/-1;grid-row:3;display:grid;grid-template-columns:minmax(0,1.7fr) minmax(0,1fr)}
+  .touch-ui .game-playing #gameMessages>div{min-width:0;min-height:0;padding:4px 7px;font-size:12px;line-height:1.3;overflow-wrap:anywhere}
+  .touch-ui .game-playing #tableTalk{gap:4px;border-top:1px solid #6b5630}
+  .touch-ui .game-playing #tableTalk strong{flex:0 0 auto}
+  .touch-ui .game-playing #butler{border-top:1px solid #6b5630}
+  .touch-ui .game-playing #tableTalk.hidden + #butler{grid-column:1/-1}
+  @media(orientation:portrait){
+    .touch-ui #wrap{display:none!important}
+    .touch-ui #orientationGate{display:grid;place-content:center;position:fixed;inset:0;padding:24px;
+      text-align:center;line-height:1.5;background:#0f0c0a}
+    #orientationGate h1{font-size:24px;letter-spacing:.12em}
+    #orientationGate p{margin:4px auto 8px;max-width:26em}
+    #rotateAction{min-height:44px;letter-spacing:.04em}
   }
 </style>
 </head>
 <body>
+<section id="orientationGate" aria-labelledby="orientationTitle">
+  <h1 id="orientationTitle">请横屏游玩</h1>
+  <p>横过手机后继续。若屏幕没有转动，请打开手机的自动旋转。</p>
+  <button id="rotateAction" type="button">切换横屏</button>
+</section>
 <div id="wrap">
   <header class="game-heading">
     <h1 id="gameTitle">阿什伯恩庄园 · 晚宴</h1>
@@ -157,10 +213,15 @@
     <button id="fullscreenButton" type="button" aria-pressed="false">全屏</button>
   </header>
   <p id="fullscreenMessage" class="hidden" role="status"></p>
-  <dialog id="roomAlert" class="card" aria-labelledby="roomAlertTitle">
+  <dialog id="roomAlert" class="card room-dialog" aria-labelledby="roomAlertTitle">
     <h2 id="roomAlertTitle">无法加入房间</h2>
     <p id="roomAlertText"></p>
     <form method="dialog"><button>确定</button></form>
+  </dialog>
+  <dialog id="shareInvite" class="card room-dialog" aria-labelledby="shareInviteTitle">
+    <h2 id="shareInviteTitle">邀请链接</h2>
+    <input id="inviteText" type="url" aria-label="房间邀请链接" readonly>
+    <form method="dialog"><button>关闭</button></form>
   </dialog>
   <section id="roomPicker" class="card" aria-labelledby="roomPickerTitle">
     <h2 id="roomPickerTitle">联机房间</h2>
@@ -204,32 +265,39 @@
 
     <div class="overlay" id="startScreen">
       <div class="card">
-        <h2>晚宴侍者</h2>
-        <div class="sub">一九一二年 · 约克郡 · 阿什伯恩庄园</div>
-        <div>今晚伯爵府有八道菜。最多三位男仆合作伺候一桌宾客，共用管家的耐心，单独计算个人得分。</div>
+        <div class="room-brief">
+          <h2>晚宴侍者</h2>
+          <div class="sub">一九一二年 · 约克郡 · 阿什伯恩庄园</div>
+          <div>今晚伯爵府有八道菜。最多三位男仆合作伺候一桌宾客，共用管家的耐心，单独计算个人得分。</div>
+        </div>
         <div id="lobby">
           <div class="room-toolbar"><strong id="roomTitle"></strong><button id="invite" type="button">复制邀请</button><button id="leaveRoom" type="button">离开房间</button></div>
           <div id="onlineLobbyName">你的名字：<input id="nameIn" maxlength="8"> <span id="netStat" style="color:#6b5630"></span></div>
           <div id="plist"></div>
           <div id="waitForPlayers" style="font-size:13px;color:#6b5630">人到齐后，任何一位点下面的按钮即可开席。</div>
         </div>
-        <button id="btnEasy">见习男仆（轻松）</button>
-        <button id="btnStart" style="background:#3a2416;font-size:15px;margin-top:8px">正式男仆（标准）</button>
-        <div class="rule">
-          <div><strong>上菜</strong>站在宾客<em>左手边</em></div>
-          <div><strong>斟酒</strong>站在宾客<em>右手边</em></div>
-          <div><strong>撤盘</strong>站在宾客<em>右手边</em></div>
+        <div class="lobby-modes">
+          <button id="btnEasy">见习男仆（轻松）</button>
+          <button id="btnStart">正式男仆（标准）</button>
         </div>
-        <ul>
-          <li class="keyboard-instruction"><kbd>WASD</kbd>/<kbd>方向键</kbd> 走动，<kbd>空格</kbd>/<kbd>E</kbd> 取菜、上菜、斟酒、撤盘。按 <kbd>Shift</kbd> 小跑，按 <kbd>H</kbd> 开关站位提示。也可以点击桌边或备餐台服务。</li>
-          <li class="mobile-instruction">手机开席后进入横屏。左手拖摇杆，推过圆盘外沿一段距离才会小跑。走到宾客或备餐台旁，右手点「互动」。</li>
-          <li>托盘最多放两样东西。脏盘子要送回洗碗间。</li>
-          <li><b>见习模式</b>：站错边时男仆会自己绕到正确的一侧，宾客更有耐心，托盘能放三样，小跑不会打翻。<b>正式模式</b>没有这些照顾。</li>
-          <li>端着东西跑太久会打翻托盘。</li>
-          <li>正确上菜、斟酒和把正确撤下的盘子送洗，每次各得 100 分。气泡带 <b>★</b> 的宾客礼数上优先。</li>
-          <li>让宾客久等或打翻托盘，会消磨管家的耐心；耗尽就卷铺盖走人。</li>
-          <li>下排宾客背对你，他们的左右手与上排相反。</li>
-        </ul>
+        <details class="lobby-guide" open>
+          <summary>玩法说明</summary>
+          <div class="rule">
+            <div><strong>上菜</strong>站在宾客<em>左手边</em></div>
+            <div><strong>斟酒</strong>站在宾客<em>右手边</em></div>
+            <div><strong>撤盘</strong>站在宾客<em>右手边</em></div>
+          </div>
+          <ul>
+            <li class="keyboard-instruction"><kbd>WASD</kbd>/<kbd>方向键</kbd> 走动，<kbd>空格</kbd>/<kbd>E</kbd> 取菜、上菜、斟酒、撤盘。按 <kbd>Shift</kbd> 小跑，按 <kbd>H</kbd> 开关站位提示。也可以点击桌边或备餐台服务。</li>
+            <li class="mobile-instruction">左手拖摇杆，推过圆盘外沿一段距离才会小跑。走到宾客或备餐台旁，右手点「互动」。</li>
+            <li>托盘最多放两样东西。脏盘子要送回洗碗间。</li>
+            <li><b>见习模式</b>：站错边时男仆会自己绕到正确的一侧，宾客更有耐心，托盘能放三样，小跑不会打翻。<b>正式模式</b>没有这些照顾。</li>
+            <li>端着东西跑太久会打翻托盘。</li>
+            <li>正确上菜、斟酒和把正确撤下的盘子送洗，每次各得 100 分。气泡带 <b>★</b> 的宾客礼数上优先。</li>
+            <li>让宾客久等或打翻托盘，会消磨管家的耐心；耗尽就卷铺盖走人。</li>
+            <li>下排宾客背对你，他们的左右手与上排相反。</li>
+          </ul>
+        </details>
       </div>
     </div>
 
@@ -257,11 +325,13 @@
     <div id="joystick" role="group" aria-label="移动摇杆"><div id="joystickKnob" aria-hidden="true"></div></div>
   </div>
   <div id="actionControl" class="touch-control"><button id="touchAction" type="button">互动</button></div>
-  <div id="tableTalk" class="table-talk hidden" aria-live="polite" aria-atomic="true">
-    <strong id="talkSpeaker"></strong>
-    <span id="talkLine"></span>
+  <div id="gameMessages">
+    <div id="tableTalk" class="table-talk hidden" aria-live="polite" aria-atomic="true">
+      <strong id="talkSpeaker"></strong>
+      <span id="talkLine"></span>
+    </div>
+    <div id="butler"><span>哈德森先生：</span><i id="bText">把手套戴好，挺直腰板。</i></div>
   </div>
-  <div id="butler"><span>哈德森先生：</span><i id="bText">把手套戴好，挺直腰板。</i></div>
   <div id="help">上菜走左，斟酒撤盘走右 · 空格/E 互动 · Shift 小跑 · H 站位提示</div>
   </div>
 </div>
@@ -273,7 +343,8 @@ const $=id=>document.getElementById(id);
 const cv=$('cv');
 let ctx=cv.getContext('2d',{alpha:false}),roomBackdrop=null,tableBackdrop=null,vignette=null;
 const guestImages=new Map(),waiterImages=new Map();
-const W=1000,H=640;
+const W=1000,H=640,MOBILE_VIEW_TOP=104;
+cv.style.setProperty('--mobile-board-ratio',String(W/(H-MOBILE_VIEW_TOP)));
 const BL={x1:200,y1:195,x2:800,y2:455};
 const WALK={x1:50,y1:140,x2:950,y2:535};
 const LANE={top:180,bottom:474};
@@ -310,8 +381,10 @@ let G=null, keys={}, lastT=0, showHints=true, audioCtx=null, running=false, easy
 let soundOn=true, masterGain=null, noiseBuffer=null, destinationCue=null, unstableTray=false;
 const serviceEffects=[];
 const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
-const touchInput=matchMedia('(pointer:coarse) and (hover:none)');
+const touchInput=()=>document.documentElement.classList.contains('touch-ui');
 const portrait=matchMedia('(orientation:portrait)');
+const portraitBlocked=()=>touchInput()&&portrait.matches;
+let pendingDialog=null,initialPageOpened=false;
 try{soundOn=localStorage.getItem('manorSound')!=='off';}catch{}
 function CAP(){return easy?3:2;}
 function WINE(){return easy?50:24;}
@@ -376,7 +449,7 @@ const sfx={
 };
 
 function vibrate(ms){
-  if(touchInput.matches&&navigator.vibrate)navigator.vibrate(ms);
+  if(touchInput()&&navigator.vibrate)navigator.vibrate(ms);
 }
 function updateSoundLabel(){
   setText('soundButton',soundOn?'音效开':'音效关');
@@ -793,7 +866,7 @@ function drawBubbles(){
   }
   const ng=(G.p.y<500&&!G.over)?nearestGuest():null;
   if(ng){
-    const side=standSide(ng),py=ng.side==='top'?LANE.top-98:LANE.bottom+10;
+    const side=standSide(ng),py=ng.side==='top'?Math.max(LANE.top-98,viewTop+5):LANE.bottom+10;
     ctx.font='12px '+FONT;const s=ng.name+' 的'+(side==='left'?'左':'右')+'手边';const w=ctx.measureText(s).width+14;
     const px=clamp(G.p.x,w/2+6,W-w/2-6);
     ctx.fillStyle='rgba(20,14,10,.85)';rr(px-w/2,py,w,20,6);ctx.fill();
@@ -802,6 +875,7 @@ function drawBubbles(){
 }
 
 function render(){
+  fitCanvas();
   ctx.save();
   if(G.shake>0&&!reducedMotion.matches){
     const strength=clamp(G.shake/.35,0,1)*3.5;
@@ -843,20 +917,28 @@ function render(){
   ctx.restore();
 }
 
-let lastDrawAt=0,slowFrames=0,renderScale=1;
+let lastDrawAt=0,slowFrames=0,renderScale=1,viewTop=0;
+function mobileViewTop(){return touchInput()&&playingOnClient()?MOBILE_VIEW_TOP:0;}
+function fitCanvas(){
+  const top=mobileViewTop(),height=H-top;
+  const pixelsWide=Math.round(W*renderScale),pixelsHigh=Math.round(height*renderScale);
+  if(cv.width===pixelsWide&&cv.height===pixelsHigh&&viewTop===top)return;
+  cv.width=pixelsWide;cv.height=pixelsHigh;viewTop=top;
+  const sy=pixelsHigh/height;
+  ctx.setTransform(pixelsWide/W,0,0,sy,0,-top*sy);
+}
 function frame(ts){
   if(!running)return;
   const gap=ts-lastT;lastT=ts;
   const dt=Math.min(.05,gap/1000||0);
   if(latestMotion){onMsg(latestMotion);latestMotion=null;}
+  if(portraitBlocked()){requestAnimationFrame(frame);return;}
   netTick(dt);
   const playing=playingOnClient();
-  if(playing&&touchInput.matches&&!document.hidden&&gap<250){
+  if(playing&&touchInput()&&!document.hidden&&gap<250){
     slowFrames=gap>25?slowFrames+1:Math.max(0,slowFrames-.5);
     if(slowFrames>=24&&renderScale>.65){
       renderScale=renderScale===1?.8:.65;slowFrames=0;
-      cv.width=W*renderScale;cv.height=H*renderScale;
-      ctx.setTransform(renderScale,0,0,renderScale,0,0);
     }
   }
   if(G?.p&&(lastDrawnPhase!==G.phase||playing&&ts-lastDrawAt>=16)){
@@ -867,13 +949,16 @@ function frame(ts){
 }
 
 function playingOnClient(){return G?.p&&['intro','serve','between'].includes(G.phase);}
-function rotatedTouchBoard(){return touchInput.matches&&portrait.matches&&playingOnClient();}
+function showRoomDialog(dialog){
+  if(portraitBlocked()){pendingDialog=dialog;return;}
+  if(!dialog.open)dialog.showModal();
+}
 
 window.addEventListener('keydown',e=>{
   if(e.code==='Escape'&&document.documentElement.classList.contains('maximized-game')){
     document.documentElement.classList.remove('maximized-game');updateFullscreenLabel();return;
   }
-  if(!playingOnClient()||e.target?.matches?.('input,textarea,select')||e.code==='Space'&&e.target?.matches?.('button'))return;
+  if(!playingOnClient()||portraitBlocked()||e.target?.matches?.('input,textarea,select')||e.code==='Space'&&e.target?.matches?.('button'))return;
   if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space'].includes(e.code))e.preventDefault();
   if((e.code==='Space'||e.code==='KeyE')&&!e.repeat)send({t:'act'});
   if(e.code==='KeyH'&&!e.repeat)showHints=!showHints;
@@ -884,9 +969,9 @@ window.addEventListener('blur',()=>{keys={};resetJoystick();sendKeys();});
 cv.addEventListener('pointerdown',e=>{
   if(!playingOnClient())return;
   const r=cv.getBoundingClientRect();
-  const rotated=rotatedTouchBoard();
-  const x=rotated?(e.clientY-r.top)*W/r.height:(e.clientX-r.left)*W/r.width;
-  const y=rotated?(r.right-e.clientX)*H/r.width:(e.clientY-r.top)*H/r.height;
+  const x=(e.clientX-r.left)*W/r.width;
+  const top=mobileViewTop();
+  const y=top+(e.clientY-r.top)*(H-top)/r.height;
   if(e.pointerType==='touch'&&(stick.mx||stick.my)){
     stick.mx=0;stick.my=0;stick.run=false;paintJoystick(0,0);sendKeys();
   }
@@ -1055,7 +1140,7 @@ function onMsg(m){
     else{
       history.replaceState(null,'',location.pathname);
       setText('roomAlertText',message);
-      if(!$('roomAlert').open)$('roomAlert').showModal();
+      showRoomDialog($('roomAlert'));
     }
   }else if(m.t==='hint'){say(m.text);}
   else if(m.t==='s'){applyState(m);}
@@ -1244,7 +1329,11 @@ $('refreshRooms').addEventListener('click',refreshRooms);
 $('invite').addEventListener('click',async()=>{
   const url=roomUrl();
   try{await navigator.clipboard.writeText(url.href);setText('netStat','邀请链接已复制');}
-  catch{window.prompt('复制邀请链接',url.href);}
+  catch{
+    $('inviteText').value=url.href;
+    showRoomDialog($('shareInvite'));
+    if($('shareInvite').open)$('inviteText').select();
+  }
 });
 $('leaveRoom').addEventListener('click',()=>{
   history.replaceState(null,'',location.pathname);
@@ -1262,8 +1351,7 @@ function resetJoystick(){
 }
 function steerJoystick(event){
   if(event.pointerId!==stick.pointer)return;
-  const dx=event.clientX-stick.x,dy=event.clientY-stick.y;
-  const rotated=rotatedTouchBoard(),x=rotated?dy:dx,y=rotated?-dx:dy;
+  const x=event.clientX-stick.x,y=event.clientY-stick.y;
   const distance=Math.hypot(x,y);
   const magnitude=clamp((distance/stick.radius-.12)/.88,0,1);
   stick.mx=distance?Math.round(25*x/distance*magnitude)/25:0;
@@ -1284,7 +1372,19 @@ joystick.addEventListener('pointermove',steerJoystick);
 for(const event of ['pointerup','pointercancel','lostpointercapture']){
   joystick.addEventListener(event,e=>{if(e.pointerId===stick.pointer){resetJoystick();sendKeys();}});
 }
-portrait.addEventListener('change',()=>{if(stick.pointer!==null){resetJoystick();sendKeys();}});
+portrait.addEventListener('change',()=>{
+  if(!touchInput())return;
+  if(portrait.matches){
+    const openDialog=document.querySelector('.room-dialog[open]');
+    if(openDialog){pendingDialog=openDialog;openDialog.close();}
+    keys={};resetJoystick();sendKeys();
+  }else{
+    openInitialPage();
+    if(pendingDialog){
+      const dialog=pendingDialog;pendingDialog=null;showRoomDialog(dialog);
+    }
+  }
+});
 const touchAction=$('touchAction');
 touchAction.addEventListener('pointerdown',e=>{
   if(e.button!==0||!playingOnClient())return;
@@ -1296,17 +1396,18 @@ touchAction.addEventListener('click',e=>{
 function isFullscreen(){return !!document.fullscreenElement||document.documentElement.classList.contains('maximized-game');}
 async function enterFullscreen(){
   try{
-    await document.documentElement.requestFullscreen();
-    if(touchInput.matches){try{await screen.orientation?.lock?.('landscape');}catch{}}
+    if(!document.fullscreenElement)await document.documentElement.requestFullscreen();
+    if(touchInput()){try{await screen.orientation?.lock?.('landscape');}catch{}}
   }catch{
     document.documentElement.classList.add('maximized-game');
-    if(!touchInput.matches){
+    if(!touchInput()){
       setText('fullscreenMessage','已放大游戏画面，普通浏览器也可按 F11 全屏。');
       $('fullscreenMessage').classList.remove('hidden');
     }
   }
   updateFullscreenLabel();
 }
+$('rotateAction').addEventListener('click',()=>{if(portraitBlocked())void enterFullscreen();});
 $('fullscreenButton').addEventListener('click',async()=>{
   $('fullscreenMessage').classList.add('hidden');
   if(document.documentElement.classList.contains('maximized-game')){
@@ -1323,7 +1424,7 @@ function updateFullscreenLabel(){
 }
 document.addEventListener('fullscreenchange',updateFullscreenLabel);
 function startDinner(easy){
-  if(touchInput.matches&&!isFullscreen())void enterFullscreen();
+  if(touchInput()&&!isFullscreen())void enterFullscreen();
   send({t:'start',easy});
 }
 $('btnEasy').addEventListener('click',()=>startDinner(true));
@@ -1334,9 +1435,15 @@ $('nameIn').addEventListener('change',()=>{
   send({t:'name',name:value});
 });
 $('nameIn').value=savedName();
+if(touchInput())document.querySelector('.lobby-guide').open=false;
 running=true;lastT=performance.now();requestAnimationFrame(frame);
-const invitation=new URL(location.href).searchParams;
-if(invitation.has('room'))openRoom(invitation.get('room'),'',invitation.get('invite')||'');else refreshRooms();
+function openInitialPage(){
+  if(initialPageOpened||portraitBlocked())return;
+  initialPageOpened=true;
+  const invitation=new URL(location.href).searchParams;
+  if(invitation.has('room'))openRoom(invitation.get('room'),'',invitation.get('invite')||'');else refreshRooms();
+}
+openInitialPage();
 window.__game={get G(){return G;},render,send};
 })();
 </script>
