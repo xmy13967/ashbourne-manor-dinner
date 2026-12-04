@@ -3,7 +3,7 @@ import gameModule from './game.cjs';
 import roomsModule from './rooms.cjs';
 import page from './index.html';
 
-const { createGame, MAXP } = gameModule;
+const { createGame, MAXP, TICK_MS, SNAPSHOT_TICKS } = gameModule;
 const { createDirectory, verificationRequest, directoryMessage, presenceRequest, ROOM_PATH, ROOM_PROTOCOL, DIRECTORY_PROTOCOL } = roomsModule;
 
 export default {
@@ -149,9 +149,9 @@ export class DinnerRoom extends DurableObject {
           const now = Date.now();
           this.game.update(Math.min(0.1, (now - this.lastTick) / 1000));
           this.lastTick = now;
-          if(++this.frames%3===0)this.game.broadcast();
+          if(++this.frames%SNAPSHOT_TICKS===0)this.game.broadcast();
           else this.game.broadcastMotion();
-        }, 33);
+        }, TICK_MS);
       }
     });
     socket.addEventListener('close', () => {

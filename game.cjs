@@ -152,9 +152,11 @@ const SAY={
 const NAMES=['男仆甲','男仆乙','男仆丙'];
 const RANKS=[14000,11000,8000];
 const SERVICE_POINTS=100;
+const TICK_MS=33, SNAPSHOT_TICKS=5;
 
 function createGame(){
   let players=[],nextId=1,easy=true,ev=[],G=newG(),lastOpening;
+  let stateDirty=false,motionDirty=false,lastSentPhase;
 
   function rnd(a,b){return a+Math.random()*(b-a);}
   function pick(a){return a[Math.floor(Math.random()*a.length)];}
@@ -172,6 +174,7 @@ function createGame(){
   function resetPlayers(){
     for(const p of players){
       p.x=400+p.slot*100;p.y=505;p.tray=[];p.steady=1;p.path=[];p.after=false;p.dir=1;
+      p.moving=false;p.run=false;
       if(!playing())p.in={mx:0,my:0,run:false};
     }
   }
@@ -229,7 +232,7 @@ function createGame(){
     else if(G.score>=RANKS[2]){rank='★ 勉强留用';quote='“老夫人今晚只皱了四次眉，算你们走运。”——哈德森先生';}
     else{rank='调去厨房削土豆';quote='“你们或许更适合与土豆打交道。”——哈德森先生';}
     G.result={win:win,rank:rank,quote:quote,title:win?'晚宴圆满结束':'你们被辞退了',sub:win?'宾客移步客厅，女士们先行。':'管家的耐心已经耗尽。'};
-    for(const p of players){p.tray=[];p.path=[];p.after=false;}
+    for(const p of players){p.tray=[];p.path=[];p.after=false;p.moving=false;p.run=false;}
     console.log('晚宴结束：'+rank+'，评分 '+G.score);
   }
 
@@ -427,14 +430,21 @@ function createGame(){
   }
   function update(dt){
     if(!players.length){if(G.phase!=='lobby'){G=newG();console.log('所有人都离开了，回到大厅。');}return;}
+    if(!playing())return;
     G.t+=dt;if(G.shake>0)G.shake-=dt;
     if(G.recovery){
       G.recovery.left-=dt;
       if(G.recovery.left<=0)G.recovery=null;
     }
-    for(const p of players.slice())movePlayer(p,dt);
-    for(const f of G.pops)f.t+=dt;
-    G.pops=G.pops.filter(f=>f.t<1.6);
+    for(const p of players){
+      const {moving,run}=p;
+      movePlayer(p,dt);
+      if(p.moving||p.moving!==moving||p.run!==run)motionDirty=true;
+    }
+    if(G.pops.length){
+      for(const f of G.pops)f.t+=dt;
+      G.pops=G.pops.filter(f=>f.t<1.6);
+    }
     if(!playing())return;
     if(G.phase==='intro'){G.introT-=dt;if(G.introT<=0)beginService();}
     else if(G.phase==='between'){G.introT-=dt;if(G.introT<=0){nextCourse();if(!playing())return;}}
@@ -475,12 +485,15 @@ function createGame(){
   }
   function broadcast(){
     if(!players.length){ev=[];return;}
+    if(!playing()&&!stateDirty&&G.phase===lastSentPhase&&!ev.length)return;
     const s=JSON.stringify({t:'s',g:snapshot(),ev:ev});ev=[];
+    stateDirty=false;motionDirty=false;lastSentPhase=G.phase;
     for(const p of players)p.conn.send(s);
   }
   function broadcastMotion(){
-    if(ev.length){broadcast();return;}
-    if(!playing()||!players.length)return;
+    if(ev.length||stateDirty||G.phase!==lastSentPhase){broadcast();return;}
+    if(!playing()||!players.length||!motionDirty)return;
+    motionDirty=false;
     const positions=players.map(p=>[p.id,Math.round(p.x*10),Math.round(p.y*10),p.dir,p.moving,p.run,p.seq]);
     const message=JSON.stringify({t:'motion',positions});
     for(const p of players)p.conn.send(message);
@@ -502,7 +515,7 @@ function createGame(){
       const returning=key&&Array.from(G.scores.values()).find(item=>item.key===key&&!item.online);
       const p={id:returning?.id??nextId++,key,conn:c,slot:slot,name:cleanName(m.name,slot),x:400+slot*100,y:505,tray:[],steady:1,path:[],after:false,
         dir:1,moving:false,run:false,seq:0,in:{mx:0,my:0,run:false}};
-      c.player=p;players.push(p);
+      c.player=p;players.push(p);stateDirty=true;
       if(playing()||returning)trackPlayer(p);
       c.send(JSON.stringify({t:'hello',id:p.id,name:p.name}));
       console.log(p.name+' 进来了（'+players.length+'/'+MAXP+'）');
@@ -510,17 +523,21 @@ function createGame(){
     }
     const p=c.player;if(!p)return;
     if(m.t==='name'){
-      p.name=cleanName(m.name,p.slot);
+      const name=cleanName(m.name,p.slot);
+      if(name===p.name)return;
+      p.name=name;stateDirty=true;
       const score=G.scores.get(p.id);if(score)score.name=p.name;
     }
     else if(m.t==='in'){
       p.seq=Number.isSafeInteger(m.seq)?m.seq:p.seq;
       p.in={mx:Number.isFinite(m.mx)?clamp(m.mx,-1,1):0,my:Number.isFinite(m.my)?clamp(m.my,-1,1):0,run:!!m.run};
+      motionDirty=true;
     }
     else if(m.t==='act'){interact(p);}
     else if(m.t==='go'&&playing()){
       p.seq=Number.isSafeInteger(m.seq)?m.seq:p.seq;
       goTo(p,Number(m.x),Number(m.y));
+      motionDirty=true;
     }
     else if(m.t==='start'){if(G.phase==='lobby')startGame(!!m.easy);}
     else if(m.t==='lobby'){if(G.phase==='end'){G=newG();resetPlayers();}}
@@ -531,7 +548,7 @@ function createGame(){
     if(playing())returnDirtyPlates(c.player);
     const score=G.scores.get(c.player.id);
     if(score)score.online=false;
-    players=players.filter(p=>p!==c.player);
+    players=players.filter(p=>p!==c.player);stateDirty=true;
     console.log(c.player.name+' 离开了（'+players.length+'/'+MAXP+'）');
     c.player=null;
     if(!players.length)update(0);
@@ -540,4 +557,4 @@ function createGame(){
   return {receive:onMsg,disconnect,update,broadcast,broadcastMotion,get size(){return players.length;}};
 }
 
-module.exports={createGame,MAXP};
+module.exports={createGame,MAXP,TICK_MS,SNAPSHOT_TICKS};

@@ -5,7 +5,7 @@ const {readFileSync}=require('node:fs');
 const {join}=require('node:path');
 const PORT=parseInt(process.env.PORT||process.argv[2]||'8123',10);
 const SPEED=Math.max(1,parseInt(process.env.MANOR_SPEED||'1',10)||1); // 仅测试用
-const {createGame,MAXP}=require('./game.cjs');
+const {createGame,MAXP,TICK_MS,SNAPSHOT_TICKS}=require('./game.cjs');
 const {createDirectory,verificationRequest,directoryMessage,ROOM_PATH,ROOM_PROTOCOL,DIRECTORY_PROTOCOL}=require('./rooms.cjs');
 const roomData=new Map(),games=new Map();
 let cleanupTimer;
@@ -132,12 +132,12 @@ process.on('uncaughtException',e=>{console.error(e);});
 let last=Date.now(),frames=0;
 setInterval(()=>{
   const now=Date.now();const dt=Math.min(0.1,(now-last)/1000);last=now;
-  const full=++frames%3===0;
+  const full=++frames%SNAPSHOT_TICKS===0;
   for(const game of games.values()){
     try{for(let i=0;i<SPEED;i++)game.update(dt);}catch(e){console.error(e);}
     if(full)game.broadcast();else game.broadcastMotion();
   }
-},33);
+},TICK_MS);
 server.listen(PORT,'0.0.0.0',()=>{
   console.log('');
   console.log('  阿什伯恩庄园 · 联机晚宴  服务器已启动（最多 '+MAXP+' 人）');
