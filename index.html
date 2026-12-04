@@ -103,7 +103,6 @@
   #roomPicker .room-row{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:5px 0}
   #openRooms{list-style:none;margin:0;padding:0}
   #roomStatus{color:#741e29;font-size:14px;margin:6px 0 0}
-  #orientationGate{display:none}
   .room-dialog{width:min(350px,calc(100vw - 32px));max-width:none;padding:18px 22px;text-align:center}
   .room-dialog::backdrop{background:#0f0c0acc}
   #inviteText{width:100%;font-size:16px;margin-top:8px;padding:8px}
@@ -119,8 +118,9 @@
   .touch-ui :is(.keyboard-instruction,#help){display:none}
   .touch-ui .mobile-instruction{display:list-item}
   .touch-ui body{overflow:hidden;overscroll-behavior:none}
-  .touch-ui #wrap{--play-width:100dvw;--play-height:100dvh;
-    --edge-top:env(safe-area-inset-top);--edge-right:env(safe-area-inset-right);--edge-bottom:env(safe-area-inset-bottom);--edge-left:env(safe-area-inset-left);
+  .touch-ui{--play-width:100dvw;--play-height:100dvh;
+    --edge-top:env(safe-area-inset-top);--edge-right:env(safe-area-inset-right);--edge-bottom:env(safe-area-inset-bottom);--edge-left:env(safe-area-inset-left)}
+  .touch-ui #wrap{
     position:fixed;top:0;left:0;width:var(--play-width);height:var(--play-height);max-width:none;margin:0;overflow:auto;
     padding:max(8px,var(--edge-top)) max(12px,var(--edge-right)) max(10px,var(--edge-bottom)) max(12px,var(--edge-left))}
   .touch-ui .game-heading h1{font-size:clamp(14px,3.5vw,18px);letter-spacing:.11em}
@@ -191,21 +191,16 @@
   .touch-ui .game-playing #butler{border-top:1px solid #6b5630}
   .touch-ui .game-playing #tableTalk.hidden + #butler{grid-column:1/-1}
   @media(orientation:portrait){
-    .touch-ui #wrap{display:none!important}
-    .touch-ui #orientationGate{display:grid;place-content:center;position:fixed;inset:0;padding:24px;
-      text-align:center;line-height:1.5;background:#0f0c0a}
-    #orientationGate h1{font-size:24px;letter-spacing:.12em}
-    #orientationGate p{margin:4px auto 8px;max-width:26em}
-    #rotateAction{min-height:44px;letter-spacing:.04em}
+    .touch-ui{--play-width:100dvh;--play-height:100dvw;
+      --edge-top:env(safe-area-inset-right);--edge-right:env(safe-area-inset-bottom);--edge-bottom:env(safe-area-inset-left);--edge-left:env(safe-area-inset-top)}
+    .touch-ui #wrap{left:var(--play-height);transform-origin:top left;transform:rotate(90deg)}
+    .touch-ui .room-dialog{inset:50% auto auto 50%;margin:0;
+      width:min(350px,calc(var(--play-width) - 32px));max-height:calc(var(--play-height) - 24px);
+      transform:translate(-50%,-50%) rotate(90deg)}
   }
 </style>
 </head>
 <body>
-<section id="orientationGate" aria-labelledby="orientationTitle">
-  <h1 id="orientationTitle">请横屏游玩</h1>
-  <p>横过手机后继续。若屏幕没有转动，请打开手机的自动旋转。</p>
-  <button id="rotateAction" type="button">切换横屏</button>
-</section>
 <div id="wrap">
   <header class="game-heading">
     <h1 id="gameTitle">阿什伯恩庄园 · 晚宴</h1>
@@ -383,8 +378,7 @@ const serviceEffects=[];
 const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
 const touchInput=()=>document.documentElement.classList.contains('touch-ui');
 const portrait=matchMedia('(orientation:portrait)');
-const portraitBlocked=()=>touchInput()&&portrait.matches;
-let pendingDialog=null,initialPageOpened=false;
+const rotatedLayout=()=>touchInput()&&portrait.matches;
 try{soundOn=localStorage.getItem('manorSound')!=='off';}catch{}
 function CAP(){return easy?3:2;}
 function WINE(){return easy?50:24;}
@@ -932,7 +926,6 @@ function frame(ts){
   const gap=ts-lastT;lastT=ts;
   const dt=Math.min(.05,gap/1000||0);
   if(latestMotion){onMsg(latestMotion);latestMotion=null;}
-  if(portraitBlocked()){requestAnimationFrame(frame);return;}
   netTick(dt);
   const playing=playingOnClient();
   if(playing&&touchInput()&&!document.hidden&&gap<250){
@@ -950,7 +943,6 @@ function frame(ts){
 
 function playingOnClient(){return G?.p&&['intro','serve','between'].includes(G.phase);}
 function showRoomDialog(dialog){
-  if(portraitBlocked()){pendingDialog=dialog;return;}
   if(!dialog.open)dialog.showModal();
 }
 
@@ -958,7 +950,7 @@ window.addEventListener('keydown',e=>{
   if(e.code==='Escape'&&document.documentElement.classList.contains('maximized-game')){
     document.documentElement.classList.remove('maximized-game');updateFullscreenLabel();return;
   }
-  if(!playingOnClient()||portraitBlocked()||e.target?.matches?.('input,textarea,select')||e.code==='Space'&&e.target?.matches?.('button'))return;
+  if(!playingOnClient()||e.target?.matches?.('input,textarea,select')||e.code==='Space'&&e.target?.matches?.('button'))return;
   if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space'].includes(e.code))e.preventDefault();
   if((e.code==='Space'||e.code==='KeyE')&&!e.repeat)send({t:'act'});
   if(e.code==='KeyH'&&!e.repeat)showHints=!showHints;
@@ -969,9 +961,10 @@ window.addEventListener('blur',()=>{keys={};resetJoystick();sendKeys();});
 cv.addEventListener('pointerdown',e=>{
   if(!playingOnClient())return;
   const r=cv.getBoundingClientRect();
-  const x=(e.clientX-r.left)*W/r.width;
+  const rotated=rotatedLayout();
+  const x=rotated?(e.clientY-r.top)*W/r.height:(e.clientX-r.left)*W/r.width;
   const top=mobileViewTop();
-  const y=top+(e.clientY-r.top)*(H-top)/r.height;
+  const y=top+(H-top)*(rotated?(r.right-e.clientX)/r.width:(e.clientY-r.top)/r.height);
   if(e.pointerType==='touch'&&(stick.mx||stick.my)){
     stick.mx=0;stick.my=0;stick.run=false;paintJoystick(0,0);sendKeys();
   }
@@ -1351,7 +1344,8 @@ function resetJoystick(){
 }
 function steerJoystick(event){
   if(event.pointerId!==stick.pointer)return;
-  const x=event.clientX-stick.x,y=event.clientY-stick.y;
+  const dx=event.clientX-stick.x,dy=event.clientY-stick.y;
+  const rotated=rotatedLayout(),x=rotated?dy:dx,y=rotated?-dx:dy;
   const distance=Math.hypot(x,y);
   const magnitude=clamp((distance/stick.radius-.12)/.88,0,1);
   stick.mx=distance?Math.round(25*x/distance*magnitude)/25:0;
@@ -1373,17 +1367,8 @@ for(const event of ['pointerup','pointercancel','lostpointercapture']){
   joystick.addEventListener(event,e=>{if(e.pointerId===stick.pointer){resetJoystick();sendKeys();}});
 }
 portrait.addEventListener('change',()=>{
-  if(!touchInput())return;
-  if(portrait.matches){
-    const openDialog=document.querySelector('.room-dialog[open]');
-    if(openDialog){pendingDialog=openDialog;openDialog.close();}
-    keys={};resetJoystick();sendKeys();
-  }else{
-    openInitialPage();
-    if(pendingDialog){
-      const dialog=pendingDialog;pendingDialog=null;showRoomDialog(dialog);
-    }
-  }
+  if(stick.pointer===null)return;
+  resetJoystick();sendKeys();
 });
 const touchAction=$('touchAction');
 touchAction.addEventListener('pointerdown',e=>{
@@ -1407,7 +1392,6 @@ async function enterFullscreen(){
   }
   updateFullscreenLabel();
 }
-$('rotateAction').addEventListener('click',()=>{if(portraitBlocked())void enterFullscreen();});
 $('fullscreenButton').addEventListener('click',async()=>{
   $('fullscreenMessage').classList.add('hidden');
   if(document.documentElement.classList.contains('maximized-game')){
@@ -1437,13 +1421,8 @@ $('nameIn').addEventListener('change',()=>{
 $('nameIn').value=savedName();
 if(touchInput())document.querySelector('.lobby-guide').open=false;
 running=true;lastT=performance.now();requestAnimationFrame(frame);
-function openInitialPage(){
-  if(initialPageOpened||portraitBlocked())return;
-  initialPageOpened=true;
-  const invitation=new URL(location.href).searchParams;
-  if(invitation.has('room'))openRoom(invitation.get('room'),'',invitation.get('invite')||'');else refreshRooms();
-}
-openInitialPage();
+const invitation=new URL(location.href).searchParams;
+if(invitation.has('room'))openRoom(invitation.get('room'),'',invitation.get('invite')||'');else refreshRooms();
 window.__game={get G(){return G;},render,send};
 })();
 </script>
