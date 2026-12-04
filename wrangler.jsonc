@@ -1,0 +1,12 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "ashbourne-manor-dinner",
+  "main": "worker.mjs",
+  "compatibility_date": "2026-02-01",
+  "workers_dev": true,
+  "preview_urls": false,
+  "durable_objects": {
+    "bindings": [{ "name": "DINNER", "class_name": "DinnerRoom" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["DinnerRoom"] }]
+}
