@@ -1,8 +1,6 @@
 # 阿什伯恩庄园 · 晚宴侍者
 
-[打开新版联机游戏（临时入口）](https://politicians-ensures-descriptions-objectives.trycloudflare.com/)
-
-[固定分享地址（目前为旧版）](https://ashbourne-manor-dinner.pages.dev/)
+[打开联机游戏](https://ashbourne-manor-dinner.1961920905.workers.dev/)
 
 最多三位玩家合作完成八道菜。创建公开房或密码房后，复制邀请链接发给朋友。朋友点链接即可进入，即使是密码房也无需手输密码。
 

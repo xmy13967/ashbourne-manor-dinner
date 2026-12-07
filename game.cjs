@@ -127,7 +127,6 @@ function shuffledTopics(previous){
 }
 
 function advanceTableTalk(game){
-  if(game.t<game.talkNextAt)return;
   if(!game.topic||game.talkIndex===game.topic.length){
     if(!game.topics.length)game.topics=shuffledTopics(game.topic);
     game.topic=game.topics.shift();game.talkIndex=0;
@@ -153,11 +152,11 @@ const NAMES=['男仆甲','男仆乙','男仆丙'];
 const RANKS=[14000,11000,8000];
 const SERVICE_POINTS=100;
 const COMBO_STEP=5, MAX_COMBO_BONUS=20, PRIORITY_BONUS=25;
-const TICK_MS=33, SNAPSHOT_TICKS=5;
+const TICK_MS=33;
 
 function createGame(){
   let players=[],nextId=1,easy=true,ev=[],G=newG(),lastOpening;
-  let stateDirty=false,motionDirty=false,lastSentPhase;
+  let stateDirty=false,motionDirty=false,lastSentPhase,networkTick=0;
 
   function rnd(a,b){return a+Math.random()*(b-a);}
   function pick(a){return a[Math.floor(Math.random()*a.length)];}
@@ -446,7 +445,7 @@ function createGame(){
     G.t+=dt;if(G.shake>0)G.shake-=dt;
     if(G.recovery){
       G.recovery.left-=dt;
-      if(G.recovery.left<=0)G.recovery=null;
+      if(G.recovery.left<=0){G.recovery=null;stateDirty=true;}
     }
     for(const p of players){
       const {moving,run}=p;
@@ -473,8 +472,8 @@ function createGame(){
         }
       }else if(g.state==='eating'){
         g.eatT-=dt;
-        if(g.wineAt>0&&g.eatT<=g.wineAt){g.wineAt=-1;g.wine=true;g.winePat=WINE();}
-        if(g.eatT<=0)g.state='done';
+        if(g.wineAt>0&&g.eatT<=g.wineAt){g.wineAt=-1;g.wine=true;g.winePat=WINE();stateDirty=true;}
+        if(g.eatT<=0){g.state='done';stateDirty=true;}
       }
       if(g.wine){
         g.winePat-=dt;
@@ -485,7 +484,7 @@ function createGame(){
         }
       }
     }
-    if(playing())advanceTableTalk(G);
+    if(playing()&&G.t>=G.talkNextAt){advanceTableTalk(G);stateDirty=true;}
   }
   function snapshot(){
     return {t:G.t,score:G.score,combo:G.combo,maxCombo:G.maxCombo,hearts:G.hearts,good:G.good,bad:G.bad,
@@ -509,6 +508,13 @@ function createGame(){
     const positions=players.map(p=>[p.id,Math.round(p.x*10),Math.round(p.y*10),p.dir,p.moving,p.run,p.seq]);
     const message=JSON.stringify({t:'motion',positions});
     for(const p of players)p.conn.send(message);
+  }
+  function syncClients(){
+    networkTick=(networkTick+1)%30;
+    // A full update each second anchors timers. Keep the finer cadence for
+    // tray balance and course introductions, and send service events immediately.
+    if(networkTick===0||networkTick%5===0&&(G.phase==='intro'||players.some(p=>p.steady<1)))broadcast();
+    else broadcastMotion();
   }
   function cleanName(n,slot){
     n=String(n==null?'':n).replace(/[\u0000-\u001f<>]/g,'').trim().slice(0,8);
@@ -566,7 +572,7 @@ function createGame(){
     if(!players.length)update(0);
   }
 
-  return {receive:onMsg,disconnect,update,broadcast,broadcastMotion,get size(){return players.length;}};
+  return {receive:onMsg,disconnect,update,broadcast,broadcastMotion,syncClients,get size(){return players.length;}};
 }
 
-module.exports={createGame,MAXP,TICK_MS,SNAPSHOT_TICKS};
+module.exports={createGame,MAXP,TICK_MS};
