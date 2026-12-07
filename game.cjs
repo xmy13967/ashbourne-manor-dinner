@@ -152,6 +152,7 @@ const SAY={
 const NAMES=['男仆甲','男仆乙','男仆丙'];
 const RANKS=[14000,11000,8000];
 const SERVICE_POINTS=100;
+const COMBO_STEP=5, MAX_COMBO_BONUS=20, PRIORITY_BONUS=25;
 const TICK_MS=33, SNAPSHOT_TICKS=5;
 
 function createGame(){
@@ -200,6 +201,18 @@ function createGame(){
       pop(500,300,'♥ 管家耐心 +1','#ffaaa0');
       sfx('recover');
     }
+  }
+
+  function scoreService(p,x,y,label,count=1,priority=false){
+    let comboBonus=0;
+    for(let i=0;i<count;i++){
+      hit();
+      comboBonus+=Math.min((G.combo-1)*COMBO_STEP,MAX_COMBO_BONUS);
+    }
+    const priorityBonus=priority?PRIORITY_BONUS:0;
+    if(priority)label+=' ★+'+priorityBonus;
+    if(comboBonus)label+=' 连击+'+comboBonus;
+    addScore(SERVICE_POINTS*count+priorityBonus+comboBonus,x,y,label,null,p);
   }
 
   function startGame(mode){
@@ -314,7 +327,7 @@ function createGame(){
       g.state='eating';g.eatMax=g.eatT=rnd(9,16);
       g.wineAt=Math.random()<(easy?0.3:0.5)*COURSES[G.course].wineChance?g.eatT*rnd(.3,.85):-1;
       if(side==='left'){
-        hit();addScore(SERVICE_POINTS,g.x,gy,'上菜',null,p);
+        scoreService(p,g.x,gy,'上菜',1,starred);
         g.mood=1;g.moodT=1.6;sfx('serve',p,g.x,plateY);
         if(starred)say(pick(SAY.rank));else if(G.combo%4===0)say(pick(SAY.good));
       }else{
@@ -326,7 +339,7 @@ function createGame(){
       if(w.pours<=0){hint(p,'酒瓶空了，回酒柜换一瓶。');sfx('bad',p);return;}
       w.pours--;g.wine=false;
       if(side==='right'){
-        hit();addScore(SERVICE_POINTS,g.x,gy,'斟酒',null,p);g.mood=1;g.moodT=1.6;
+        scoreService(p,g.x,gy,'斟酒');g.mood=1;g.moodT=1.6;
         sfx('pour',p,g.x-26*leftSign(g),plateY+(g.side==='top'?12:-12));
       }else{G.combo=0;G.bad++;pop(g.x,gy,'失礼','#ff8f7a');g.mood=-1;g.moodT=1.6;sfx('bad',p,g.x,plateY);say(p.name+'！'+pick(SAY.wrongWine));}
       checkCourseDone();
@@ -359,9 +372,8 @@ function createGame(){
       const dirty=p.tray.filter(i=>i.t==='dirty');
       if(!dirty.length){hint(p,'没有要送洗的盘子。');return;}
       const proper=dirty.filter(item=>item.proper).length;
-      for(let i=0;i<proper;i++)hit();
       p.tray=p.tray.filter(i=>i.t!=='dirty');
-      if(proper)addScore(SERVICE_POINTS*proper,st.x,520,'送洗',null,p);
+      if(proper)scoreService(p,st.x,520,'送洗',proper);
       sfx('wash',p,st.x,587);checkCourseDone();
     }
   }
